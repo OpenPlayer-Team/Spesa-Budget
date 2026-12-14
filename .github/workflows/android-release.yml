@@ -63,6 +63,10 @@ jobs:
               -dname "CN=Spesa & Budget CI, OU=Android, O=OpenPlayer-Team, C=IT"
           fi
 
+      - name: Show release signing certificate fingerprints
+        run: |
+          keytool -list -v -keystore debug.keystore -storepass android -alias upload | grep -E "^(Alias name:|Owner:|SHA1:|SHA256:)"
+
       - name: Prepare Firebase build configuration
         shell: bash
         env:
