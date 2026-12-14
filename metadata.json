@@ -1,0 +1,6 @@
+{
+  "name": "Mercato",
+  "description": "Assistente intelligente per la lista della spesa, confronto prezzi, coupon e chat AI.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

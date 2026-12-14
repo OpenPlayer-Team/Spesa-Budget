@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">Mercato</string>
+    <string name="total_budget">Budget Totale</string>
+    <string name="estimated_total">Totale Stimato</string>
+    <string name="actual_total">Totale Attuale</string>
+    <string name="add_item">Aggiungi Prodotto</string>
+    <string name="edit_item">Modifica Prodotto</string>
+    <string name="item_name">Nome Prodotto</string>
+    <string name="quantity">Quantità</string>
+    <string name="price">Prezzo (€)</string>
+    <string name="category">Categoria</string>
+    <string name="coupons">Coupon &amp; Sconti</string>
+    <string name="add_coupon">Aggiungi Coupon</string>
+    <string name="coupon_code">Codice Coupon</string>
+    <string name="discount_value">Valore Sconto (€)</string>
+    <string name="empty_list">La tua lista è vuota</string>
+    <string name="estimate_ai">Stima AI in corso...</string>
+    <string name="save">Salva</string>
+    <string name="cancel">Annulla</string>
+    <string name="delete">Elimina</string>
+    <string name="budget_remaining">Rimanente</string>
+    <string name="stores_title">Negozi &amp; Risparmio</string>
+    <string name="ai_report_title">Report Settimanale</string>
+    <string name="generate_report">Genera report AI</string>
+    <string name="loading_report">L\'assistente sta analizzando la tua spesa...</string>
+    <string name="no_items_report">Aggiungi prodotti alla tua lista per sbloccare il report intelligente.</string>
+</resources>

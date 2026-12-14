@@ -1,11 +1,9 @@
-<div align="center">
+# Mercato
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Assistente intelligente per la spesa in italiano (Kotlin + Jetpack Compose, Material 3, Room, CameraX, WorkManager, Haze, Gemini 2.5 Flash).
 
-  <h1>Built with AI Studio</h2>
+## Configurazione API Key
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+La chiave API di Gemini (`GEMINI_API_KEY`) viene iniettata in `BuildConfig.GEMINI_API_KEY` tramite Secrets Gradle Plugin (`.env` / Secrets panel di AI Studio; vedi `.env.example`).
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+> **Nota sulla sicurezza**: Qualsiasi chiave API inclusa in `BuildConfig` all'interno dell'APK resta estraibile tramite decompilazione dell'APK stesso. Come mitigazione minima, applica una restrizione Android (package name + SHA-1 del certificato di firma) nella Google Cloud Console. Per un rilascio pubblico in produzione che richieda sicurezza reale della chiave, sposta le chiamate a Gemini dietro un proxy backend autenticato.

@@ -1,0 +1,488 @@
+# Prompt per ricreare l'app "Mercato"
+
+Di seguito un prompt completo, strutturato a sezioni, pensato per essere incollato a un modello di coding (Claude, GPT, Gemini, ecc.). Ho separato i vincoli **non negoziabili** (se cambiano, l'app non è più la stessa) dai dettagli implementativi, così il modello può prendere decisioni sensate dove serve.
+
+---
+
+## 🎯 PROMPT
+
+### Contesto
+
+Crea un'app Android nativa chiamata **Mercato** — un assistente per la spesa intelligente in italiano. L'app gestisce una lista della spesa con prezzi stimati da AI per tre catene (Esselunga, Iperal, Bennet), coupon, un report settimanale generato da AI e una chat conversazionale con Gemini che può aggiungere prodotti alla lista. Target: Android 8.0+ (API 26+), con blur nativo su Android 12+ (API 31+).
+
+Stack obbligatorio:
+- **Kotlin** + **Jetpack Compose** (Material 3, esclusivamente Compose, no XML layout)
+- **Room** per persistenza locale (v2 schema)
+- **DataStore Preferences** per l'override tema
+- **Retrofit + Moshi** per le chiamate a Gemini API
+- **WorkManager** per un check periodico delle offerte (12h)
+- **Haze** (`dev.chrisbanes.haze`) per il blur "liquid glass"
+- **CameraX** per la fotocamera in-app
+- **Coil** per il caricamento immagini
+- **FusedLocationProvider** per la localizzazione
+- **Gemini 2.5 Flash** via `generativelanguage.googleapis.com`
+
+Architettura: MVVM con un unico `GroceryViewModel` condiviso tra tutte le schermate, repository come pass-through sopra i DAO Room.
+
+---
+
+### Design system — "Mercato" (redesign 2026-12)
+
+**Identità**: carta calda (non grigio clinico), basilico profondo come unico colore brand, terracotta come accento caldo, raggi generosi ovunque. Dark mode = carbone caldo elevato, non grigio neutro.
+
+**Palette light** (`lightColorScheme`):
+```
+primary              = #1B6A43   (basilico profondo)
+onPrimary            = #FFFFFF
+primaryContainer     = #B7F0CB
+onPrimaryContainer   = #00391F
+secondary            = #4C6355   (salvia)
+secondaryContainer   = #CEE9D6
+onSecondaryContainer = #0A2A18
+tertiary             = #A85632   (terracotta)
+tertiaryContainer    = #FFDBCA
+onTertiaryContainer  = #3A1300
+background           = #FAF6EE   (carta calda)
+onBackground         = #1C1B16
+surface              = #FFFDF7
+onSurface            = #1C1B16
+surfaceVariant       = #EDE8DC
+onSurfaceVariant     = #4A473F
+surfaceContainerLowest   = #FFFFFF
+surfaceContainerLow      = #FAF7F0
+surfaceContainer         = #F4F1E8
+surfaceContainerHigh     = #EEEAE0
+surfaceContainerHighest  = #E8E4D9
+outline              = #7C786C
+outlineVariant       = #CEC9BA
+error                = #BA1A1A
+```
+
+**Palette dark** (`darkColorScheme`):
+```
+primary              = #8BD8A9
+onPrimary            = #00391F
+primaryContainer     = #0F5330
+onPrimaryContainer   = #A9F2C5
+secondary            = #B3CCBC
+secondaryContainer   = #354B3E
+tertiary             = #FFB68C
+background           = #15140F   (quasi-nero caldo)
+surface              = #1D1C16
+onSurface            = #E5E2D8
+surfaceVariant       = #33312A
+onSurfaceVariant     = #C6C2B4
+surfaceContainerLowest   = #100F0B
+surfaceContainerLow      = #1D1C16
+surfaceContainer         = #211F1A
+surfaceContainerHigh     = #2C2A24
+surfaceContainerHighest  = #37342E
+outline              = #908C7E
+outlineVariant       = #48463E
+```
+
+**Colori categorie** (oggetto `GroceryColors`, invariati tra light/dark):
+```
+CategoryBlue     = #2196F3   (latticini)
+CategoryPink     = #E91E63   (carne/pesce)
+CategoryOrange   = #FF9800   (forno)
+CategorySkyBlue  = #03A9F4   (bevande)
+CategoryCyan     = #00BCD4   (surgelati)
+CategoryBrown    = #795548   (dispensa)
+CategoryTeal     = #009688   (pulizia)
+CategoryPurple   = #9C27B0   (cura persona)
+CategorySlate    = #607D8B   (animali)
+CategoryGrey     = #9E9E9E   (fallback)
+PaletteOrange    = #FFA726
+PaletteTealExtra = #26A69A
+PaletteViolet    = #AB47BC
+```
+
+**Token condivisi** (`GroceryColors`):
+```
+CardCorner     = RoundedCornerShape(24.dp)
+ButtonCorner   = RoundedCornerShape(18.dp)
+HeaderIconSize = 40.dp
+PillCorner     = RoundedCornerShape(50)
+```
+
+**Tipografia** (FontFamily.Default, solo gli stili usati):
+```
+displayLarge   : Black, 54sp / 60sp, tracking -0.5
+displayMedium  : Black, 44sp / 48sp, tracking -0.5
+headlineMedium : Black, 27sp / 33sp, tracking -0.3
+headlineSmall  : Bold,  22sp / 28sp, tracking -0.2
+titleLarge     : Bold,  21sp / 27sp, tracking 0
+titleMedium    : Bold,  16sp / 22sp, tracking 0.1
+bodyLarge      : Normal,16sp / 23sp, tracking 0.3
+bodyMedium     : Normal,14sp / 20sp, tracking 0.2
+bodySmall      : Normal,12sp / 17sp, tracking 0.2
+labelLarge     : Bold,  14sp / 20sp
+labelMedium    : Bold,  12sp / 16sp, tracking 0.4
+labelSmall     : Bold,  11sp / 15sp, tracking 0.5
+```
+
+**Dynamic color**: disponibile ma **disabilitato per default** (`dynamicColor: Boolean = false`), perché l'identità Mercato deve essere riconoscibile.
+
+**Tema**: `MyApplicationTheme(darkTheme, dynamicColor = false, content)`. La preferenza dark override viene letta da DataStore (`null` = segui sistema). Il toggle è esposto dal `GroceryViewModel` (`isDarkTheme: StateFlow<Boolean?>`, `toggleDarkTheme(systemDark: Boolean)`).
+
+---
+
+### Liquid Glass — effetto vetro Apple-style
+
+`Modifier.liquidGlass(shape, hazeState, interactionSource, blurEnabled)` deve produrre, in quest'ordine:
+
+1. **Blur profondo** dello sfondo: `blurRadius = 40.dp`, `noiseFactor = 0.03f`. Su API < 31 il blur non è supportato: fallback a riempimento traslucido più solido.
+2. **Tint quasi trasparente** sopra il blur:
+   - dark: `Color.White.copy(alpha = 0.06f)` (blur) / `0.14f` (no blur)
+   - light: `Color.White.copy(alpha = 0.18f)` (blur) / `0.60f` (no blur)
+   - HazeStyle tint: dark `White 8%`, light `White 28%`
+3. **Bordo speculare** (`rimBrush()`): gradiente lineare da top-left (luminoso) a bottom-right (spento), con stop intermedi:
+   - dark: `White 65%` → `White 32%` → `White 10%`
+   - light: `White 95%` → `White 60%` → `White 22%`
+   - spessore `1.dp`, segue la `shape`
+4. **Ombra interna** solo sul bordo inferiore: `Brush.verticalGradient` trasparente → `Black 14%` (dark) / `Black 5%` (light), da `72%` dell'altezza a `100%`.
+5. **Effetto pressione** (se `interactionSource != null`):
+   - `pressScale`: `0.97f` quando premuto, spring `dampingRatio = 0.6f, stiffness = 700f`
+   - `pressLight`: `0.14f` bianco overlay quando premuto, `tween(130ms)`
+
+`graphicsLayer` va applicato **per primo** (così fill, rim e luce scalano insieme). Il chiamante deve già aver fatto `clip(shape)` prima del modifier.
+
+**Parametro `blurEnabled`**: passare `false` mentre una lista scrolla (ri-blurrare ogni frame è costoso), così il pannello usa solo il fill solido finché non si ferma.
+
+---
+
+### Modello dati (Room v2)
+
+**`GroceryItem`** — tabella `grocery_items`:
+```
+id             : Int, PK autoGenerate, default 0
+name           : String
+price          : Double, default 0.0          (prezzo confermato dall'utente)
+quantity       : Double, default 1.0
+category       : String, default "Altro"
+isChecked      : Boolean, default false
+storeLocation  : String, default "Esselunga"
+estimatedPrice : Double, default 0.0          (stima AI Esselunga)
+iperalPrice    : Double, default 0.0
+bennetPrice    : Double, default 0.0
+discountAmount : Double, default 0.0
+comparisonNotes: String, default ""           (testo AI: sconti + confronto)
+```
+
+**`Coupon`** — tabella `coupons`:
+```
+id            : Int, PK autoGenerate
+code          : String        ← con indice UNIQUE (correzione: evita coupon duplicati)
+description   : String
+discountValue : Double
+```
+
+**`GroceryDao`**:
+- `getAllItems(): Flow<List<GroceryItem>>` con `ORDER BY name COLLATE NOCASE`
+- `getAllItemsOnce(): suspend List<GroceryItem>` (per il worker)
+- `insertItem`, `updateItem`, `deleteItem`
+- `getAllCoupons(): Flow<List<Coupon>>`, `insertCoupon`, `deleteCoupon`
+
+**`AppDatabase`**: singleton con `@Volatile` + `synchronized`, **migration esplicita v1→v2** (aggiunta delle colonne `iperalPrice`, `bennetPrice`, `discountAmount`, `comparisonNotes`), `exportSchema = true`.
+
+---
+
+### Layer di rete (Gemini)
+
+**`GeminiApiService`**:
+```
+@POST("v1beta/models/gemini-2.5-flash:generateContent")
+suspend fun generateContent(@Query("key") apiKey: String, @Body request: GeminiRequest): GeminiResponse
+```
+Estrarre `"gemini-2.5-flash"` in una `const val MODEL` per facilitarne l'aggiornamento.
+
+**Modelli Moshi** (tutti con `@JsonClass(generateAdapter = true)` + **plugin KSP `moshi-kotlin-codegen` applicato**):
+```
+GeminiRequest(contents, systemInstruction, tools)
+Content(parts)
+Part(text, inlineData)
+InlineData(mimeType, data)
+GeminiResponse(candidates)
+Candidate(content)
+ProductPriceEstimation(productName, estimatedPriceEsselunga, estimatedPriceIperal,
+                       estimatedPriceBennet, averageMarketPrice, storesComparison,
+                       suggestedDiscounts, bestLocation)
+StoreComparison(storeName, price)
+VoiceGroceryItem(name, quantity, category)
+```
+Tutti i campi di risposta con **default sensati** (`candidates = emptyList()`, `content = null`, `parts = emptyList()`) per non crashare quando Gemini restituisce risposte bloccate dalla safety policy.
+
+**`RetrofitClient`** — singleton con:
+- OkHttp con `connectTimeout / readTimeout / writeTimeout = 60s`
+- Base URL `https://generativelanguage.googleapis.com/`
+- Moshi via codegen (KotlinJsonAdapterFactory **rimosso**)
+- Espone `geminiService` e `moshiInstance` (per adapter runtime su `List<VoiceGroceryItem>`)
+
+**`callGemini(request, onMissingKey): String`** — gateway unico per ogni chiamata AI. Comportamento:
+- Se la chiave è blank o `"MY_GEMINI_API_KEY"` → restituisce `onMissingKey`
+- `IOException` → "Non riesco a collegarmi all'assistente. Controlla la connessione internet e riprova."
+- `HttpException` mappata: 400 / 401,403 / 404 / 429 / 5xx / altro, ognuna con messaggio italiano specifico
+- Altra eccezione → "Non riesco a rispondere ora. Riprova tra poco."
+
+**Chiave API**: `BuildConfig.GEMINI_API_KEY`, in `local.properties`, con restrizione Android (SHA-1 firma + package name) applicata nella console Google Cloud. **Documentare nel README che la chiave resta estraibile dall'APK** — se serve sicurezza reale, va proxata.
+
+---
+
+### Utility
+
+**`ImageEncoder.encodeUriToBase64Jpeg(context, uri): String?`** — pipeline unica per il path "Uri":
+1. `BitmapFactory.Options { inJustDecodeBounds = true }` per leggere i bounds
+2. Calcolo `inSampleSize` potenza di 2 finché il lato max ≤ **1280 px**
+3. Decode con `inSampleSize`
+4. **Lettura EXIF + rotazione** con `Matrix` (necessaria per inviare foto dritte a Gemini)
+5. JPEG qualità **60** → base64 `NO_WRAP`
+
+**`LocationHelper.getCurrentLocationStr(context): String?`** — `suspend`, restituisce solo il nome della città (locality → subAdminArea → adminArea), `null` se permesso negato o fix assente. **Tutto il lavoro geocoder dentro `withContext(Dispatchers.IO)`**, anche il path pre-API-33.
+
+**`NotificationHelper`**:
+- Canale unico `"grocery_offers"` / "Offerte Spesa", `IMPORTANCE_DEFAULT`
+- `showOfferNotification(context, title, message)` — per l'offerta di un singolo prodotto trovata da `estimatePriceSuspend`; ID costante (`NOTIFICATION_ID = 1`)
+- `showNewOffersNotification(context, message)` — per il check periodico; PendingIntent su `MainActivity` con extra `EXTRA_OPEN_STORES = "open_stores"`; ID costante (`PERIODIC_NOTIFICATION_ID = 2`)
+- **Small icon dedicata monocromatica** (`ic_stat_offer`), non `ic_launcher_foreground`
+
+**`OffersCheckWorker`** (CoroutineWorker):
+- Gira ogni 12h, `setInitialDelay(12, HOURS)`, `ExistingPeriodicWorkPolicy.KEEP`, aggiungi `Constraints(NetworkType.CONNECTED)`
+- Se chiave AI assente → `Result.success()`
+- Legge gli item **non spuntati** (`isChecked == false`); se vuoto → `success`
+- Chiede a Gemini le offerte per la città corrente, prompt che richiede JSON `{"offers":[{"product_name","store","price","previous_price"}]}` e vieta di inventare sconti
+- Se `callGemini` restituisce una stringa d'errore (**non** un JSON) → `Result.retry()`
+- Filtra le offerte: solo se `price < item.estimatedPrice` (item con `estimatedPrice == 0` viene escluso)
+- Notifica con il **best offer** (formato: `"Prodotto: €X.XX da Store (prima €Y.YY)"` o `"N offerte, la migliore: ..."`)
+- `OffersCheckScheduler.schedule(context)` con `enqueueUniquePeriodicWork(WORK_NAME, KEEP, request)`
+
+---
+
+### ViewModel — unico `GroceryViewModel`
+
+Costruttore: `(repository: GroceryRepository, settingsRepository: SettingsRepository?)`. Factory manuale `GroceryViewModelFactory`.
+
+**State esposto** (tutti `StateFlow`):
+```
+items                  : List<GroceryItem>    (da repository.allItems)
+storeTotals            : StoreTotals          (calcolato in map())
+coupons                : List<Coupon>
+itemsLoaded            : Boolean              (true dopo il primo emit di Room)
+isEstimating           : Boolean              (contatore di stime in corso)
+isIdentifyingPhoto     : Boolean
+photoMessage           : String?
+isDarkTheme            : Boolean?             (null = segui sistema)
+chatMessages           : List<ChatMessage>
+aiReportText           : String?
+isGeneratingReport     : Boolean
+isRefreshingPrices     : Boolean
+```
+
+**`StoreTotals`** (calcolato una volta per ogni emit):
+```
+esselunga          = sum (price > 0 ? price : estimatedPrice) * quantity
+iperal             = sum iperalPrice * quantity
+bennet             = sum bennetPrice * quantity
+savedFromDiscounts = sum discountAmount * quantity
+esselungaComplete  = all { price > 0 || estimatedPrice > 0 }
+iperalComplete     = all { iperalPrice > 0 }
+bennetComplete     = all { bennetPrice > 0 }
+```
+
+**`ChatMessage`**:
+```
+text             : String
+isUser           : Boolean
+isLoading        : Boolean = false
+imageUri         : String?
+id               : Long = System.nanoTime()
+isError          : Boolean = false
+aiEstimatedPrice : Double?
+```
+
+**Azioni**:
+- `addItem(name, quantity, category, context, price)` — se il nome esiste già (case-insensitive, trim), **somma la quantità** ed eventualmente aggiorna il prezzo, poi `estimatePrice` se `estimatedPrice <= 0 && price <= 0`; altrimenti inserisce nuovo e stima
+- `updateItem`, `deleteItem`, `toggleChecked`, `removeExistingDuplicates` (raggruppa per nome lowercase, somma quantità, cancella duplicati)
+- `addCoupon`, `deleteCoupon`
+- `refreshPrices(context)` — re-stima tutti gli item con `price <= 0`
+- `toggleDarkTheme(systemDark)` — inverte l'override, persiste via `settingsRepository.setDarkThemeOverride`
+- `clearPhotoMessage`
+- `sendChatMessage(text, imageUri, base64Image, context)` — vedi sotto
+- `retryChatMessage(context)` — rimuove la bolla errore + loading, ritrova l'ultimo messaggio utente e lo reinvia con la stessa immagine (riencodata)
+- `deleteChatMessage(id)`, `restoreChatMessage(msg, index)`
+- `processVoiceCommandToList(query)` — prompt Gemini per estrarre `[{name, quantity, category}]` da un comando vocale, parse Moshi su `List<VoiceGroceryItem>`, `addItem` per ognuno
+- `processPhotoToList(base64Image)` — analogo ma con `InlineData` immagine; se nessun prodotto riconosciuto, `photoMessage = "Non ho riconosciuto prodotti nella foto..."`
+- `generateWeeklyReport(context)` — vedi sotto
+
+**`sendChatMessage` — comportamento esatto**:
+1. Aggiunge il messaggio utente, poi un messaggio loading
+2. Costruisce uno **system instruction** in italiano che:
+   - Impone di aggiungere **sempre** i prodotti citati/suggeriti alla lista (senza chiedere conferma)
+   - Specifica il formato JSON atteso: ` ```json\n{"action":"add","items":[{"name","quantity","category"}]}\n``` `
+   - Elenca le **categorie ammesse** (allineate a quelle usate dall'UI — vedi nota)
+   - Include la lista prodotti attuali
+   - Foldinga gli ultimi 10 messaggi (drop loading) come "Recente conversazione"
+3. `callGemini` → se la risposta inizia con uno dei prefissi d'errore noti (`"Non riesco"`, `"L'assistente"`, `"La chiave"`, `"Il modello"`, `"Il servizio"`, `"Troppe richieste"`) → sostituisce la bolla loading con una bolla errore
+4. Altrimenti estrae **tutti** i blocchi ` ```json...``` ` con regex, chiama `applyChatActions` per ognuno, ripulisce il testo, aggiunge una riga "Aggiunti alla lista: ..." se qualcosa è stato aggiunto
+5. `applyChatActions` accetta `{"action":"add","items":[...]}`, `{"action":"add","item":{...}}`, `{"action":"add","name":"..."}` e array nudi. Su `action == "modify"` cerca per nome e `updateItem`. Altrimenti `addItem` (che già fonde i duplicati).
+
+**`generateWeeklyReport(context)`** — prompt Gemini in italiano con 4 sezioni esatte:
+- `📊 DIARIO DI BUDGET`
+- `🛒 OTTIMIZZAZIONE SUPERMERCAATI` (confronto Esselunga/Iperal/Bennet, risparmio stimato)
+- `💡 TRUCCHI DI RISPARMIO AI` (3 spunti concreti)
+- `🥗 SOSTENIBILITÀ E RICETTE` (una ricetta della tradizione italiana con 1-2 ingredienti in lista)
+
+Markdown con emoji, tono caloroso e professionale. Se la lista è vuota → messaggio dedicato ("La tua lista della spesa è vuota...").
+
+**`estimatePriceSuspend(item, context)`** — per ogni prodotto con prezzo mancante:
+- Prompt in **inglese** che chiede JSON con `product_name`, `estimated_price_esselunga`, `estimated_price_iperal`, `estimated_price_bennet`, `average_market_price`, `stores_comparison[]`, `suggested_discounts[]`, `best_location`
+- Include location utente e coupon attivi
+- Parse con `RetrofitClient.moshiInstance.adapter(ProductPriceEstimation::class.java)`
+- Aggiorna `GroceryItem` con stime, `storeLocation = best_location`, `comparisonNotes = "Offerte: ...\nStore: €X ..."`, e `discountAmount = 0.50` **solo se ci sono sconti suggeriti** (nota: valore arbitrario — documentare come semplificazione o parsare un importo reale)
+- Se ci sono sconti e `context != null`, chiama `NotificationHelper.showOfferNotification`
+
+---
+
+### Navigazione
+
+`AppNavigation(repository, openStores = false)`:
+- Un unico `NavHost` con rotte: `list` (start), `add`, `edit/{itemId}`, `coupons`, `stores`, `reports`, `chat`
+- **Tab order** per la direzione delle slide: `list=0, coupons=1, stores=2, reports=3, chat=4, add/edit=5`
+- Transizioni: slide orizzontale `/4` + fade, `tween(300, FastOutSlowInEasing)` in entrata, `fadeOut(220)` in uscita; direzione basata su `orderOf(target) >= orderOf(initial)` (avanti) vs `<` (indietro)
+- `navigateToTab(route)` con `popUpTo("list") { saveState = true }`, `launchSingleTop = true`, `restoreState = true`
+- Il `NavHost` è avvolto in `MyApplicationTheme` con `darkTheme = viewModel.isDarkTheme ?: isSystemInDarkTheme()`
+
+---
+
+### Schermate
+
+**`GroceryListScreen`** — lista principale:
+- Header `AppHeader(title, subtitle, icon, accent)`: colonna titolo+sottotitolo a sinistra, icona in cerchio tinto a destra (40+4 dp, `accent.copy(alpha = 0.16f)`)
+- Lista `LazyColumn` di card con `CardCorner` (24dp), categoria colorata, quantità, prezzo (mostra prezzo confermato o stimato)
+- Empty state `MercatoEmptyState(icon, title, body)`: disco 96dp tinto, titolo `titleLarge`, body `bodyMedium` centrato
+- Bottom bar di navigazione (`SummaryBottomBar`) con tab: Lista, Coupon, Negozi, Report, Chat AI
+- FAB per aggiungere item → naviga `add`
+
+**`AddEditItemScreen`**:
+- Form con `OutlinedTextField` per nome, quantità, prezzo opzionale, categoria (shape 16dp)
+- **Bottom bar fissa** con bottone Salva (52dp, `ButtonCorner`), `navigationBarsPadding() + imePadding()` (consumati una sola volta via `WindowInsets.systemBars.union(WindowInsets.ime)` — nota: correzione rispetto all'originale)
+- Validazione: nome non vuoto, quantità > 0, prezzo >= 0
+- Chip categorie orizzontali (`LazyRow`) con icona + colore per categoria
+- **Nota critica**: le categorie dei chip devono essere **esattamente** le stesse usate dall'AI e dai dati: `Frutta e Verdura, Latticini, Carne e Pesce, Pane e Forno, Dispensa, Bevande, Surgelati, Pulizia Casa, Cura Personale, Altro`. Definirle in un token condiviso (es. `CategoryCatalog`) usato sia dai chip che dai prompt.
+- Card "Prezzo stimato dall'AI" se `estimatedPrice > 0`
+- Card "Confronto prezzi AI" se `comparisonNotes` non è blank
+
+**`CouponScreen`** — lista coupon con FAB per aggiungerne, swipe-to-delete, `AppHeader` terracotta
+
+**`StoresScreen`** — card per Esselunga / Iperal / Bennet con totali, `ProviderBarsChart` per il confronto, `MercatoEmptyState` se nessun prezzo
+
+**`ReportsScreen`** — `CategoryDonutChart` per categoria, `ProviderBarsChart` per store, bottone "Genera report AI" che chiama `generateWeeklyReport`, markdown del report renderizzato come testo (senza parser Markdown esterno)
+
+**`ChatScreen`** — cuore dell'app:
+- `AppHeader` con `Icons.Default.AutoAwesome`
+- `LazyColumn` `reverseLayout = true`, `items(messages.reversed())`
+- Bolle utente: `primary` + `onPrimary`, angolo `bottomEnd = 4dp`; bolle assistant: `Color.Transparent` + `liquidGlass(RoundedCornerShape(...))` applicato a un `Box.matchParentSize()` dentro la `Surface`, angolo `bottomStart = 4dp`
+- Avatar assistant: cerchio `primaryContainer` 32dp con `AutoAwesome`; avatar utente: cerchio `secondaryContainer` con `Person`
+- Long press su bolla → `selectedMessageId`, riga azioni (Cop&#8203;ia / Elimina / Riprova)
+- Se `msg.isLoading` → `TypingDots()` (3 puntini con animazione infinita)
+- Se `msg.isError` → bottone "Riprova" che chiama `viewModel.retryChatMessage(context)`
+- Se `msg.aiEstimatedPrice != null` → badge con prezzo
+- `fullScreenImageUri` per tap sull'immagine
+- **Input bar** (in `bottomBar`): `Row` con `clip(RoundedCornerShape(26.dp)).liquidGlass(...)`, `BasicTextField` (maxLines 4, `ImeAction.Send`, placeholder "Scrivi una domanda..."), bottone foto (`AddPhotoAlternate` → `ActivityResultContracts.GetContent`), bottone invio (cerchio pieno se `canSend`, altrimenti `outline 25%`)
+- `imeVisible = WindowInsets.ime.getBottom(density) > 0` — se tastiera aperta, la `SummaryBottomBar` scompare
+- Anteprima immagine selezionata sopra l'input (80dp, `ContentScale.Crop`, tap → fullscreen)
+- `SummaryBottomBar` con tab attivo `"CHAT AI"`
+
+**`CameraCaptureDialog`** (Dialog fullscreen, CameraX):
+- `PreviewView` con `ImplementationMode.COMPATIBLE`
+- Pinch-to-zoom (`detectTransformGestures` → `cameraControl.setZoomRatio` clamped a `minZoom..maxZoom` reali)
+- Tap-to-focus con `SurfaceOrientedMeteringPointFactory` + `FocusMeteringAction.FLAG_AF` + anello 72dp che sbiadisce in 900ms
+- Flash ciclo `AUTO → ON → OFF` (fallback `OFF` se `!hasFlashUnit`)
+- Zoom slider con `valueRange = minZoom..maxZoom`
+- Shutter button 76dp con bordo bianco 3dp, `capture.takePicture` → `ImageProxy` → base64 → `onPhotoCaptured`
+- Tutti i controlli (titolo, X, bottom bar) in pill di vetro tramite `liquidGlass(CircleShape, cameraGlassState)`
+- Hint testuale contestuale (inquadra prodotto / flash in basso a sinistra)
+
+---
+
+### Componenti condivisi
+
+**`AppHeader`**, **`SectionHeader(eyebrow, title)`**, **`MercatoEmptyState(icon, title, body)`** — vedi `Mercato.kt` sopra.
+
+**`CategoryDonutChart(totals: List<Pair<String, Double>>, showValueLabels = true)`**:
+- Canvas 128dp, `Stroke(width = 24.dp, cap = StrokeCap.Butt)` (**non Round**: le fette si sovrapporrebbero)
+- Animazione `animateFloatAsState` con `spring(dampingRatio = 0.9f, stiffness = 140f)`
+- Centro: totale `€X.XX` + "totale"
+- Legenda: prime 6 categorie + riga "N altri" con somma del resto
+- Palette da `chartPalette()` (i 10 colori `GroceryColors` in ordine)
+
+**`ProviderBarsChart(values, annotateBest = true)`**:
+- Barre orizzontali animazione `spring(stiffness = 180f)`
+- Migliore = valore minimo → barra `primary`, le altre `outline.copy(alpha = 0.55f)`
+- Traccia sfondo `surfaceVariant.copy(alpha = 0.3f)`
+
+**`TypingDots()`** — 3 puntini con `rememberInfiniteTransition` + `animateFloat` staggered.
+
+**`SummaryBottomBar`** — barra di navigazione in vetro con 5 tab.
+
+---
+
+### Worker & scheduling
+
+Vedi `OffersCheckWorker` sopra. Aggangiare `OffersCheckScheduler.schedule(context)` in `Application.onCreate()` o nel `MainActivity`.
+
+---
+
+### Vincoli non negoziabili (se cambiano, l'app non è più Mercato)
+
+1. **Tutti gli importi** in Euro, `Locale.ITALY`, formato `€X.XX`.
+2. **Tutti i messaggi utente-facing in italiano**: errori di rete, empty state, hint, notifiche.
+3. **Tutti i prompt AI in italiano**, tranne quello di stima prezzi (`estimatePriceSuspend`) che è in inglese (era così nell'originale).
+4. **Le categorie sono le stesse ovunque**: UI, dati, prompt di chat, prompt di voce, prompt di foto. Unica source of truth: `CategoryCatalog`.
+5. **Il blur nativo è solo API 31+**: `liquidGlassBlurSupported = SDK_INT >= S`. Sotto, fill traslucido più solido.
+6. **Il blur si disattiva durante lo scroll di una lista**: `blurEnabled = false` per non ri-blurrare ogni frame.
+7. **La stima prezzi non deve mai sovrascrivere un prezzo confermato dall'utente**: `addItem` stima solo se `price <= 0 && estimatedPrice <= 0`.
+8. **Il chat assistant aggiunge sempre i prodotti citati** — non chiedere conferma, non chiedere "quale scegliere". Il system instruction lo impone esplicitamente.
+9. **Nessuna scrittura Room sul main thread**: tutte `suspend` in `viewModelScope.launch`.
+10. **Nessuna chiamata AI bloccante**: sempre dentro coroutine, `callGemini` è `suspend`.
+
+---
+
+### Correzioni rispetto all'implementazione originale (applica queste, non ripetere gli errori)
+
+1. **Migration v1→v2 esplicita** in `AppDatabase` (l'originale crashava in upgrade).
+2. **`.catch { IOException }`** su `SettingsRepository.isDarkThemeOverride` (l'originale perdeva silenziosamente il flusso tema).
+3. **`Coupon.code` con indice UNIQUE** (l'originale permetteva duplicati).
+4. **`Geocoder.getFromLocation` in `withContext(Dispatchers.IO)`** anche pre-API-33 (l'originale bloccava il main thread).
+5. **Moshi codegen con `@JsonClass(generateAdapter = true)`**: applica il plugin KSP `moshi-kotlin-codegen` e **rimuovi** `KotlinJsonAdapterFactory` (l'originale aveva i due in conflitto).
+6. **`ImageEncoder` legge l'EXIF e ruota** la bitmap prima di comprimerla (l'originale inviava foto ruotate).
+7. **`OffersCheckWorker` fa `Result.retry()`** quando `callGemini` restituisce un errore, invece di `success` (l'originale perdeva il ciclo di 12h su un singolo timeout).
+8. **Piccola icona di notifica monocromatica** (`ic_stat_offer`), non `ic_launcher_foreground`.
+9. **`CategoryCatalog` condiviso**: le categorie dei chip in `AddEditItemScreen` devono coincidere con quelle dei prompt AI (l'originale aveva "Forno" vs "Pane e Forno", "Pulizia" vs "Pulizia Casa", ecc.).
+10. **`CategoryDonutChart`**: nessun `coerceAtLeast(2f)` sullo `sweepAngle` senza compensazione (l'originale causava overlap con fette < 0.55%).
+11. **`AiReportText` e `isGeneratingReport`** esposti separatamente, non un unico `StateFlow<String?>`.
+12. **API key**: documentare nel README che è estraibile dall'APK; applicare restrizione SHA-1 + package name nella console Google Cloud come mitigazione minima.
+
+---
+
+### Cosa NON deve esserci
+
+- Nessun layout XML, nessun `findViewById`, nessun Fragment.
+- Nessun `runBlocking`, nessun `Thread.sleep`, nessun `GlobalScope.launch`.
+- Nessun `allowMainThreadQueries()` sul database.
+- Nessuna libreria di markdown esterna: il report AI si mostra come `Text` puro.
+- Nessun `LazyColumn` con `items` che non abbia una `key` stabile.
+- Nessun colore hex hardcoded fuori dai token di tema e da `GroceryColors`.
+- Nessun testo utente-facing in inglese.
+- Nessuna icona di notifica colorata.
+- Nessuna `Color.White` a caso nel vetro: usa `LiquidGlass.fillColor` / `rimBrush` / `hazeStyle`.
+
+---
+
+### Deliverable atteso
+
+Un progetto Gradle Android completo con la struttura `com.example.{data, network, ui, ui.components, ui.screens, ui.theme, util, worker}`. Ogni file deve compilare. Al primo avvio l'app deve mostrare una lista vuota con empty state; aggiungendo un prodotto senza prezzo deve partire la stima AI; il toggle tema deve persistere al riavvio; il blur deve funzionare su API 31+ e fare fallback sotto.
+
+---
+
+Se vuoi, posso anche **condensare** questa versione lunga in un prompt "short" (2-3 paragrafi) per un modello che preferisce istruzioni dense, oppure produrre **un prompt incrementale** (uno per file/cartella) se vuoi far ricostruire il progetto pezzo per pezzo.

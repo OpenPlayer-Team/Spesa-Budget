@@ -1,0 +1,131 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, selected supermarket chains, and active grocery list reference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "activeListId": { "type": "string", "description": "Currently selected grocery list ID." },
+        "selectedChains": { "type": "array", "description": "Preferred Italian supermarket chains for comparison." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "activeListId", "selectedChains", "createdAt", "updatedAt"]
+    },
+    "SharedGroceryList": {
+      "title": "SharedGroceryList",
+      "description": "A personal or family-shared grocery list.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "UID of the list creator." },
+        "name": { "type": "string", "description": "Display name of the list." },
+        "shareCode": { "type": "string", "description": "8-character invite code for joining." },
+        "memberUids": { "type": "array", "description": "UIDs of members with access (max 20)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["ownerId", "name", "shareCode", "memberUids", "createdAt", "updatedAt"]
+    },
+    "ShareCodeInvite": {
+      "title": "ShareCodeInvite",
+      "description": "Lookup index mapping a share code to a SharedGroceryList ID.",
+      "type": "object",
+      "properties": {
+        "listId": { "type": "string", "description": "Target SharedGroceryList document ID." },
+        "ownerId": { "type": "string", "description": "UID of the list owner." },
+        "listName": { "type": "string", "description": "Name of the shared list." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["listId", "ownerId", "listName", "createdAt"]
+    },
+    "CloudGroceryItem": {
+      "title": "CloudGroceryItem",
+      "description": "A grocery list item with unit, aisle category, barcode, and per-chain price estimates.",
+      "type": "object",
+      "properties": {
+        "listId": { "type": "string", "description": "Parent list ID." },
+        "createdBy": { "type": "string", "description": "UID of creator." },
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs from parent list." },
+        "name": { "type": "string", "description": "Product name." },
+        "price": { "type": "number", "description": "Confirmed unit price in EUR." },
+        "quantity": { "type": "number", "description": "Quantity." },
+        "unit": { "type": "string", "description": "Measurement unit (pz, kg, g, L, ml, conf)." },
+        "category": { "type": "string", "description": "Aisle category." },
+        "checked": { "type": "boolean", "description": "Whether the item is checked in cart." },
+        "storeLocation": { "type": "string", "description": "Preferred or cheapest store chain." },
+        "estimatedPrice": { "type": "number", "description": "Default estimated unit price in EUR." },
+        "storePrices": { "type": "object", "description": "Map of supermarket chain name to unit price in EUR." },
+        "discountAmount": { "type": "number", "description": "Estimated unit savings in EUR." },
+        "discountDetails": { "type": "string", "description": "Explanation of applied discounts." },
+        "comparisonNotes": { "type": "string", "description": "AI comparison notes." },
+        "barcode": { "type": "string", "description": "EAN/UPC barcode if scanned." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["listId", "createdBy", "memberUids", "name", "price", "quantity", "unit", "category", "checked", "storeLocation", "estimatedPrice", "storePrices", "discountAmount", "discountDetails", "comparisonNotes", "barcode", "createdAt", "updatedAt"]
+    },
+    "CloudCoupon": {
+      "title": "CloudCoupon",
+      "description": "A coupon or flyer discount stored in a shared list.",
+      "type": "object",
+      "properties": {
+        "listId": { "type": "string", "description": "Parent list ID." },
+        "createdBy": { "type": "string", "description": "UID of creator." },
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs from parent list." },
+        "code": { "type": "string", "description": "Coupon code." },
+        "description": { "type": "string", "description": "Discount description." },
+        "discountValue": { "type": "number", "description": "Discount value in EUR." },
+        "chain": { "type": "string", "description": "Optional store chain name." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["listId", "createdBy", "memberUids", "code", "description", "discountValue", "chain", "createdAt", "updatedAt"]
+    },
+    "CloudExpenseRecord": {
+      "title": "CloudExpenseRecord",
+      "description": "Completed shopping trip archive entry for monthly receipt history.",
+      "type": "object",
+      "properties": {
+        "listId": { "type": "string", "description": "Parent list ID." },
+        "createdBy": { "type": "string", "description": "UID of creator." },
+        "memberUids": { "type": "array", "description": "Denormalized member UIDs from parent list." },
+        "storeName": { "type": "string", "description": "Store where shopping was completed." },
+        "totalAmount": { "type": "number", "description": "Total spent in EUR." },
+        "savedAmount": { "type": "number", "description": "Estimated savings in EUR." },
+        "itemCount": { "type": "integer", "description": "Number of purchased items." },
+        "monthKey": { "type": "string", "description": "YYYY-MM month bucket." },
+        "summaryItems": { "type": "array", "description": "Summary lines of purchased products." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on completion." }
+      },
+      "required": ["listId", "createdBy", "memberUids", "storeName", "totalAmount", "savedAmount", "itemCount", "monthKey", "summaryItems", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User preferences, selected supermarket chains, and active grocery list."
+    },
+    "/lists/{listId}": {
+      "schema": { "$ref": "#/entities/SharedGroceryList" },
+      "description": "Shared or personal grocery list metadata and membership."
+    },
+    "/shareCodes/{shareCode}": {
+      "schema": { "$ref": "#/entities/ShareCodeInvite" },
+      "description": "Direct-get invite lookup mapping shareCode to listId."
+    },
+    "/lists/{listId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/CloudGroceryItem" },
+      "description": "Grocery items synced in real time across list members."
+    },
+    "/lists/{listId}/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/CloudCoupon" },
+      "description": "Coupons synced in real time across list members."
+    },
+    "/lists/{listId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/CloudExpenseRecord" },
+      "description": "Monthly completed grocery trip history synced across list members."
+    }
+  }
+}
