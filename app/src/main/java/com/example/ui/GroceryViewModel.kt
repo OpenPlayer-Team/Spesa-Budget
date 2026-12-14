@@ -149,8 +149,6 @@ class GroceryViewModel(
     private val _dailyDealsState = MutableStateFlow<DailyDealsUiState>(DailyDealsUiState.Idle)
     val dailyDealsState: StateFlow<DailyDealsUiState> = _dailyDealsState.asStateFlow()
 
-    private var lastSyncedMembersKey: String = ""
-
     private fun <T> Flow<T>.unwrapFirestoreErrors(fallback: T, label: String): Flow<T> = catch { error ->
         val fsError = generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()
@@ -173,16 +171,6 @@ class GroceryViewModel(
     val activeList: StateFlow<SharedGroceryList?> = combine(userProfile, userLists) { profile, lists ->
         val requestedId = profile?.activeListId.orEmpty()
         lists.find { it.id == requestedId } ?: lists.firstOrNull()
-    }.onEach { list ->
-        if (list != null && currentUserId in list.memberUids) {
-            val key = "${list.id}:${list.memberUids.sorted().joinToString(",")}"
-            if (key != lastSyncedMembersKey) {
-                lastSyncedMembersKey = key
-                viewModelScope.launch {
-                    cloudRepo.syncListMembersToSubcollections(list.id, list.memberUids)
-                }
-            }
-        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val selectedChains: StateFlow<List<String>> = userProfile
