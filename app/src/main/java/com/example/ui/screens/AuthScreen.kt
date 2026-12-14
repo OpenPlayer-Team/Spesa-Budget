@@ -62,7 +62,6 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -157,18 +156,13 @@ fun onGoogleSignInClicked(
                 onAuthError("Tipo di credenziale non supportato")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Credential Manager interrupted sign-in: ${e.message}", e)
+            Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e("Auth", "Google Sign-In failed: " + e.javaClass.simpleName, e)
-            val detail = if (e is FirebaseAuthException) {
-                "Firebase " + e.errorCode + ": " + (e.localizedMessage ?: "autenticazione rifiutata")
-            } else {
-                e.javaClass.simpleName + ": " + (e.localizedMessage ?: "errore senza dettagli")
-            }
-            onAuthError("Accesso Google non riuscito. " + detail)
+            Log.e("Auth", "Google Sign-In failed", e)
+            onAuthError(e.localizedMessage ?: "Accesso Google non riuscito")
         }
     }
 }
@@ -300,10 +294,7 @@ fun AuthScreen(
                                 errorMessage = msg
                             },
                             scope = scope,
-                            onAuthCancelled = {
-                                isLoading = false
-                                errorMessage = "Google ha interrotto la richiesta di accesso. Riprova; se il problema continua, controlla i servizi Google e la configurazione OAuth."
-                            }
+                            onAuthCancelled = { isLoading = false }
                         )
                     },
                     enabled = !isLoading && !isCheckingAuto,
