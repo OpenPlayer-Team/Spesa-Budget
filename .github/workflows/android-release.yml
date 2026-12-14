@@ -37,7 +37,7 @@ jobs:
 
       - name: Install Android SDK 36 and extension 1
         run: |
-          sdkmanager --install "platforms;android-36" "platforms;android-36-ext1" "build-tools;36.0.0"
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
 
       # The repository currently has no production signing secrets. Keep one
       # stable CI-only signing key in the Actions cache so successive APKs can
