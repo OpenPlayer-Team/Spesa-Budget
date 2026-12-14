@@ -16,6 +16,23 @@ android {
     minSdk = 26
     targetSdk = 36
     buildConfigField("boolean", "USE_DEBUG_APP_CHECK", "false")
+    // Debug token read at build time from the FIREBASE_APPCHECK_DEBUG_TOKEN
+    // environment variable (CI secret) or from .env (see .env.example).
+    // Empty if not set. Only debug / releaseDebugAppCheck builds use it.
+    // Never hard-code a real token here.
+    val debugAppCheckToken = System.getenv("FIREBASE_APPCHECK_DEBUG_TOKEN")
+      ?: run {
+        val envFile = rootProject.file(".env")
+        if (envFile.exists()) {
+          envFile.readLines().firstOrNull { it.startsWith("FIREBASE_APPCHECK_DEBUG_TOKEN=") }
+            ?.substringAfter("=")?.trim()?.trim('"', '\'')
+        } else null
+      } ?: ""
+    buildConfigField(
+      "String",
+      "DEBUG_APP_CHECK_TOKEN",
+      "\"" + debugAppCheckToken.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    )
     versionCode = 1
     versionName = "1.0"
 

@@ -17,3 +17,6 @@ local.properties
 .env
 debug.keystore
 *-debug.log
+# locally built test APKs (built with the App Check debug token, never commit)
+/out/
+*.apk

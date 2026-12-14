@@ -94,6 +94,11 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/debug.keystore
           STORE_PASSWORD: android
           KEY_PASSWORD: android
+          # App Check debug token for the releaseDebugAppCheck test APK.
+          # Register it in Firebase console (App Check > Apps > Debug tokens).
+          # If the secret is missing, the build still succeeds but the test
+          # APK logs a warning and Firebase AI calls will be rejected.
+          FIREBASE_APPCHECK_DEBUG_TOKEN: ${{ secrets.FIREBASE_APPCHECK_DEBUG_TOKEN }}
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace :app:assembleRelease :app:assembleReleaseDebugAppCheck

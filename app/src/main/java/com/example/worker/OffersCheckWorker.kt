@@ -9,7 +9,7 @@ import com.example.network.AiRepository
 import com.example.ui.components.formatEuro
 import com.example.util.LocationHelper
 import com.example.util.NotificationHelper
-import com.google.firebase.FirebaseApp
+import com.example.util.configureAppCheck
 import kotlinx.coroutines.CancellationException
 
 class OffersCheckWorker(
@@ -18,9 +18,12 @@ class OffersCheckWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        if (FirebaseApp.getApps(applicationContext).isEmpty()) {
-            return Result.success()
-        }
+        // The Worker may run in a fresh process where MainActivity never
+        // ran: FirebaseApp may not exist yet and App Check has no provider
+        // installed. Initialise both here, otherwise Firebase AI calls
+        // fail. configureAppCheck() is idempotent-safe: it only installs
+        // the provider and reads the debug token from BuildConfig.
+        configureAppCheck(applicationContext, null)
 
         val db = AppDatabase.getDatabase(applicationContext)
         val uncheckedItems = db.groceryDao().getAllItemsOnce().filter { !it.isChecked }

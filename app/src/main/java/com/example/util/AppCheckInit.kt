@@ -21,7 +21,14 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         }
 
         if (BuildConfig.USE_DEBUG_APP_CHECK) {
+            // Priority: token passed at launch via adb (--es) wins, so you can
+            // rotate the secret without rebuilding. Otherwise fall back to
+            // the token baked into debug builds at build time
+            // (BuildConfig.DEBUG_APP_CHECK_TOKEN, from the
+            // FIREBASE_APPCHECK_DEBUG_TOKEN env var / .env file).
             val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+                ?.takeIf { it.isNotBlank() }
+                ?: BuildConfig.DEBUG_APP_CHECK_TOKEN.takeIf { it.isNotBlank() }
             if (!debugToken.isNullOrEmpty()) {
                 val persistenceKey = FirebaseApp.getInstance().persistenceKey
                 val prefs = context.getSharedPreferences(
@@ -33,7 +40,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     .commit()
                 Log.d(TAG, "App Check debug secret configured successfully.")
             } else {
-                Log.w(TAG, "No debug token found in Intent extra.")
+                Log.w(TAG, "No debug token in Intent extra or BuildConfig. " +
+                    "Set FIREBASE_APPCHECK_DEBUG_TOKEN in .env / CI secrets and rebuild, " +
+                    "or register the debug secret shown in logcat in Firebase console " +
+                    "(App Check > Apps > Debug tokens).")
             }
 
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
