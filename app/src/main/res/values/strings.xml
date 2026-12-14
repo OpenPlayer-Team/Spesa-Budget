@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Mercato</string>
+    <string name="app_name">Spesa &amp; Budget</string>
     <string name="total_budget">Budget Totale</string>
     <string name="estimated_total">Totale Stimato</string>
     <string name="actual_total">Totale Attuale</string>
