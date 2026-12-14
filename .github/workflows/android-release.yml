@@ -65,8 +65,14 @@ jobs:
 
       - name: Prepare Firebase build configuration
         shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ ! -f app/google-services.json ]; then
+          if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Using the real Firebase configuration from GitHub Secrets."
+          elif [ ! -f app/google-services.json ]; then
+            echo "::warning::GOOGLE_SERVICES_JSON is not configured; using a CI-only placeholder. Google Sign-In will not work."
             cat > app/google-services.json <<'JSON'
           {
             "project_info": {
