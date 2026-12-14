@@ -65,7 +65,11 @@ jobs:
 
       - name: Show release signing certificate fingerprints
         run: |
-          keytool -list -v -keystore debug.keystore -storepass android -alias upload | grep -E "^(Alias name:|Owner:|SHA1:|SHA256:)"
+          keytool -exportcert -keystore debug.keystore -storepass android -alias upload -file /tmp/spesa-ci-cert.der
+          echo "Release signing SHA-1:"
+          openssl x509 -inform DER -in /tmp/spesa-ci-cert.der -noout -fingerprint -sha1
+          echo "Release signing SHA-256:"
+          openssl x509 -inform DER -in /tmp/spesa-ci-cert.der -noout -fingerprint -sha256
 
       - name: Prepare Firebase build configuration
         shell: bash
