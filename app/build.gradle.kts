@@ -15,6 +15,7 @@ android {
     applicationId = "com.aistudio.spesabudget.vbnmzx"
     minSdk = 26
     targetSdk = 36
+    buildConfigField("boolean", "USE_DEBUG_APP_CHECK", "false")
     versionCode = 1
     versionName = "1.0"
 
@@ -39,13 +40,21 @@ android {
 
   buildTypes {
     release {
+      buildConfigField("boolean", "USE_DEBUG_APP_CHECK", "false")
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      buildConfigField("boolean", "USE_DEBUG_APP_CHECK", "true")
       signingConfig = signingConfigs.getByName("debugConfig")
+    }
+    create("releaseDebugAppCheck") {
+      initWith(getByName("release"))
+      matchingFallbacks += listOf("release")
+      buildConfigField("boolean", "USE_DEBUG_APP_CHECK", "true")
+      signingConfig = signingConfigs.getByName("release")
     }
   }
   compileOptions {
