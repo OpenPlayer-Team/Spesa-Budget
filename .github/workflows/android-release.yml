@@ -68,43 +68,14 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+          if [ -s app/google-services.json ]; then
+            echo "Using app/google-services.json committed in the repository."
+          elif [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Using the real Firebase configuration from GitHub Secrets."
-          elif [ ! -f app/google-services.json ]; then
-            echo "::warning::GOOGLE_SERVICES_JSON is not configured; using a CI-only placeholder. Google Sign-In will not work."
-            cat > app/google-services.json <<'JSON'
-          {
-            "project_info": {
-              "project_number": "000000000000",
-              "project_id": "spesa-budget-ci",
-              "storage_bucket": "spesa-budget-ci.appspot.com"
-            },
-            "client": [
-              {
-                "client_info": {
-                  "mobilesdk_app_id": "1:000000000000:android:com.aistudio.spesabudget.vbnmzx",
-                  "android_client_info": {
-                    "package_name": "com.aistudio.spesabudget.vbnmzx"
-                  }
-                },
-                "api_key": [
-                  {
-                    "current_key": "CI_ONLY_NOT_A_REAL_API_KEY"
-                  }
-                ],
-                "oauth_client": [
-                  {
-                    "client_id": "000000000000-ci-placeholder.apps.googleusercontent.com",
-                    "client_type": 3
-                  }
-                ],
-                "services": {}
-              }
-            ],
-            "configuration_version": "1"
-          }
-          JSON
+            echo "Using Firebase configuration from GitHub Secrets as fallback."
+          else
+            echo "::error::Missing app/google-services.json and GOOGLE_SERVICES_JSON secret."
+            exit 1
           fi
 
       - name: Set up Gradle
