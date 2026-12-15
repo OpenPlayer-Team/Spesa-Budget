@@ -16,6 +16,12 @@
 local.properties
 .env
 debug.keystore
+*.keystore
+*.jks
+# Firebase config contains API keys: never commit it.
+# Canonical location: app/google-services.json (the build also copies it
+# automatically from the project root when the file is placed there).
+**/google-services.json
 *-debug.log
 # locally built test APKs (built with the App Check debug token, never commit)
 /out/

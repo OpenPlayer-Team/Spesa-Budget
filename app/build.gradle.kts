@@ -85,6 +85,72 @@ android {
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
+// --- Fresh-clone build helpers -------------------------------------------------
+// google-services.json: the Google Services plugin only reads it from app/
+// (its canonical location). The file contains API keys, so it stays out of git
+// (.gitignore). To make a fresh clone build without manual copies, this task
+// fills app/google-services.json from, in order: the GOOGLE_SERVICES_JSON env
+// var (a path, or the file content itself in CI), or a copy placed in the
+// project root. If none exists it fails with instructions instead of the
+// plugin's cryptic "searched locations" error.
+// debug.keystore: the debug signing config below points at
+// <root>/debug.keystore, which a fresh clone does not have. This task creates
+// it once with the standard Android debug credentials; it is git-ignored.
+val googleServicesJson = file("google-services.json")
+val rootGoogleServicesJson = rootProject.file("google-services.json")
+val debugKeystoreFile = rootProject.file("debug.keystore")
+
+val syncGoogleServicesJson = tasks.register("syncGoogleServicesJson") {
+  description = "Put google-services.json in app/ (copy from project root or GOOGLE_SERVICES_JSON if needed)."
+  outputs.file(googleServicesJson)
+  onlyIf("app/google-services.json already present") { !googleServicesJson.exists() }
+  doLast {
+    val fromEnv = System.getenv("GOOGLE_SERVICES_JSON")?.trim()
+    when {
+      fromEnv != null && file(fromEnv).exists() -> file(fromEnv).copyTo(googleServicesJson)
+      fromEnv?.startsWith("{") == true -> googleServicesJson.writeText(fromEnv)
+      rootGoogleServicesJson.exists() -> rootGoogleServicesJson.copyTo(googleServicesJson)
+      else -> throw GradleException(
+        "Missing google-services.json. Download it from the Firebase console " +
+          "(Project settings > Your apps > com.aistudio.spesabudget.vbnmzx) and save it as " +
+          "app/google-services.json (or put it in the project root; the build copies it automatically). " +
+          "In CI set the GOOGLE_SERVICES_JSON secret instead. Never commit this file."
+      )
+    }
+    logger.lifecycle("google-services.json ready at ${googleServicesJson.absolutePath}")
+  }
+}
+
+val ensureDebugKeystore = tasks.register("ensureDebugKeystore") {
+  description = "Create the local debug.keystore if it is missing (never commit it)."
+  // Runs at execution time (not a declared output), so Gradle does not skip it
+  // on a fresh clone and does not cache the result across clones.
+  outputs.cacheIf { false }
+  onlyIf("debug.keystore already present") { !debugKeystoreFile.exists() }
+  doLast {
+    val isWindows = System.getProperty("os.name").lowercase().contains("windows")
+    val keytoolFile = file("${System.getProperty("java.home")}/bin/keytool${if (isWindows) ".exe" else ""}")
+    val keytool = if (keytoolFile.exists()) keytoolFile.absolutePath else "keytool"
+    val result = providers.exec {
+      commandLine(
+        keytool, "-genkeypair", "-v", "-keystore", debugKeystoreFile.absolutePath,
+        "-storepass", "android", "-keypass", "android", "-alias", "androiddebugkey",
+        "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000",
+        "-dname", "CN=Android Debug,O=Android,C=US"
+      )
+    }.result.get()
+    if (result.exitValue != 0 || !debugKeystoreFile.exists()) {
+      throw GradleException("Failed to create debug.keystore (exit ${result.exitValue}). Run keytool manually; see README.")
+    }
+    logger.lifecycle("debug.keystore created at ${debugKeystoreFile.absolutePath}")
+  }
+}
+
+tasks.configureEach {
+  if (name != "syncGoogleServicesJson" && name.contains("GoogleServices")) dependsOn(syncGoogleServicesJson)
+  if (name == "validateSigningDebug") { dependsOn(ensureDebugKeystore) }
+}
+
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
 secrets {
