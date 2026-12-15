@@ -101,7 +101,7 @@ fun ReportsScreen(
         items
             .groupBy { CategoryCatalog.smartNormalize(it.name, it.category) }
             .map { (cat, list) ->
-                val sum = list.sumOf { it.effectiveUnitPrice() * it.quantity }
+                val sum = list.sumOf { it.effectiveLineTotal() }
                 cat to sum
             }
             .filter { it.second > 0.0 }

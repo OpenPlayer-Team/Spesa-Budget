@@ -29,6 +29,7 @@ import com.example.util.LocationHelper
 import com.example.util.NotificationHelper
 import com.google.firebase.Firebase
 import com.google.firebase.ai.type.content
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -38,7 +39,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -155,17 +158,52 @@ class GroceryViewModel(
             .firstOrNull()
         if (fsError == null && error is CancellationException) throw error
         val root = fsError ?: error
+        // While signed out (e.g. the instant right after tapping logout, before
+        // the UI switches to the auth screen) Firestore listeners fail with
+        // PERMISSION_DENIED. That is expected, not a sync problem: swallow it
+        // instead of leaving a stale error banner that reappears after re-login
+        // (the ViewModel instance is reused for the same uid).
+        if (Firebase.auth.currentUser == null) {
+            Log.d("GroceryViewModel", "Firestore flow error ($label) while signed out - ignored")
+            emit(fallback)
+            return@catch
+        }
         Log.e("GroceryViewModel", "Firestore flow error ($label)", root)
         _uiMessage.value = "Sincronizzazione cloud: ${root.localizedMessage ?: "errore temporaneo"}"
         emit(fallback)
     }
 
-    val userProfile: StateFlow<UserProfile?> = cloudRepo.observeUserProfile(currentUserId)
-        .unwrapFirestoreErrors(null, "profile")
+    // Firestore listeners must not run (and must not fail with PERMISSION_DENIED)
+    // while signed out. Gating on the auth state also re-attaches them on every
+    // sign-in, which matters because a ViewModel instance is reused across
+    // logout/login for the same uid and a flow that errors once would otherwise
+    // stay dead after re-login.
+    private val isSignedInFlow: Flow<Boolean> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { auth -> trySend(auth.currentUser != null) }
+        Firebase.auth.addAuthStateListener(listener)
+        awaitClose { Firebase.auth.removeAuthStateListener(listener) }
+    }.distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val userProfile: StateFlow<UserProfile?> = isSignedInFlow
+        .flatMapLatest { signedIn ->
+            if (signedIn) {
+                cloudRepo.observeUserProfile(currentUserId).unwrapFirestoreErrors(null, "profile")
+            } else {
+                flowOf(null)
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val userLists: StateFlow<List<SharedGroceryList>> = cloudRepo.observeUserLists(currentUserId)
-        .unwrapFirestoreErrors(emptyList(), "lists")
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val userLists: StateFlow<List<SharedGroceryList>> = isSignedInFlow
+        .flatMapLatest { signedIn ->
+            if (signedIn) {
+                cloudRepo.observeUserLists(currentUserId).unwrapFirestoreErrors(emptyList(), "lists")
+            } else {
+                flowOf(emptyList())
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val activeList: StateFlow<SharedGroceryList?> = combine(userProfile, userLists) { profile, lists ->
@@ -187,11 +225,47 @@ class GroceryViewModel(
                 flowOf(emptyList())
             } else {
                 cloudRepo.observeItems(listId, currentUserId)
-                    .onEach { _itemsLoaded.value = true }
+                    .onEach {
+                        _itemsLoaded.value = true
+                        mergeDuplicateCloudItems(listId, it)
+                    }
                     .unwrapFirestoreErrors(emptyList(), "items")
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Duplicate rows can appear when two adds race each other before the first
+    // item syncs back from Firestore. Merge them once per group (name+unit+barcode):
+    // keep the row with the richest price data, sum the quantities, delete the rest.
+    private val attemptedMerges = mutableSetOf<String>()
+
+    private fun mergeDuplicateCloudItems(listId: String, list: List<CloudGroceryItem>) {
+        if (listId.isBlank() || list.size < 2) return
+        val groups = list
+            .groupBy { "${it.name.trim().lowercase(Locale.ROOT)}|${it.unit.lowercase(Locale.ROOT)}|${it.barcode}" }
+            .filterValues { it.size > 1 }
+            .filterKeys { attemptedMerges.add("$listId:$it") } // skip groups already merged this session
+        if (groups.isEmpty()) return
+        viewModelScope.launch {
+            groups.values.forEach { group ->
+                val keeper = group.maxWithOrNull(
+                    compareBy(
+                        { it.price > 0.0 },
+                        { it.estimatedPrice > 0.0 },
+                        { it.storePrices.isNotEmpty() },
+                        { it.createdAt?.seconds ?: 0L }
+                    )
+                ) ?: return@forEach
+                val totalQty = group.sumOf { it.quantity }.coerceIn(0.01, 1000.0)
+                if (totalQty > keeper.quantity + 0.001) {
+                    cloudRepo.upsertItem(listId, keeper.memberUids, keeper.copy(quantity = totalQty))
+                }
+                group.filter { it.id != keeper.id }.forEach { duplicate ->
+                    cloudRepo.deleteItem(listId, duplicate.id)
+                }
+            }
+        }
+    }
 
     val items: StateFlow<List<GroceryItem>> = cloudItems
         .map { list -> list.map { it.toUiItem() } }
@@ -258,7 +332,7 @@ class GroceryViewModel(
                         }
                         else -> 0.0
                     }
-                    sum += unitCost * item.quantity
+                    sum += unitCost * item.quantity * item.quantityFactor()
                 }
                 totals[chain] = sum
                 completeness[chain] = pricedCount == list.size
@@ -267,15 +341,15 @@ class GroceryViewModel(
 
             val bestEntry = totals.entries.filter { it.value > 0.0 }.minByOrNull { it.value }
             val confirmedItems = list.filter { it.price > 0.0 }
-            val confirmedSum = confirmedItems.sumOf { it.price * it.quantity }
-            val effectiveSum = list.sumOf { it.effectiveUnitPrice() * it.quantity }
+            val confirmedSum = confirmedItems.sumOf { it.price * it.quantity * it.quantityFactor() }
+            val effectiveSum = list.sumOf { it.effectiveLineTotal() }
 
             val breakdowns = list.mapNotNull { item ->
                 if (item.discountAmount > 0.0) {
                     DiscountBreakdownItem(
                         itemName = item.name,
                         bestStore = item.storeLocation,
-                        discountAmount = item.discountAmount * item.quantity,
+                        discountAmount = item.discountLineTotal(),
                         discountDetails = item.discountDetails.ifBlank {
                             "Risparmio stimato su ${item.storeLocation}"
                         }
@@ -289,7 +363,7 @@ class GroceryViewModel(
                 chainTotals = totals,
                 chainCompleteness = completeness,
                 chainPricedCounts = counts,
-                savedFromDiscounts = list.sumOf { it.discountAmount * it.quantity },
+                savedFromDiscounts = list.sumOf { it.discountLineTotal() },
                 discountBreakdowns = breakdowns,
                 bestChain = bestEntry?.key,
                 bestTotal = bestEntry?.value ?: 0.0,
@@ -571,9 +645,9 @@ class GroceryViewModel(
                     item.estimatedPrice > 0.0 -> item.estimatedPrice
                     else -> item.storePrices.values.filter { it > 0.0 }.minOrNull() ?: 0.0
                 }
-                unitCost * item.quantity
+                unitCost * item.quantity * UnitCatalog.quantityFactor(item.unit)
             }
-            val saved = checked.sumOf { it.discountAmount * it.quantity }
+            val saved = checked.sumOf { it.discountAmount * it.quantity * UnitCatalog.quantityFactor(it.unit) }
             val monthKey = SimpleDateFormat("yyyy-MM", Locale.US).format(Date())
 
             val res = cloudRepo.archiveCompletedShopping(
@@ -1003,7 +1077,7 @@ class GroceryViewModel(
     }
 
     fun triggerCheaperAlternatives(context: Context) {
-        val listSummary = items.value.sortedByDescending { it.effectiveUnitPrice() * it.quantity }
+        val listSummary = items.value.sortedByDescending { it.effectiveLineTotal() }
             .take(6)
             .joinToString(", ") { "${it.name} (${formatEuro(it.effectiveUnitPrice())} su ${it.storeLocation})" }
         val chains = selectedChains.value.joinToString(", ")

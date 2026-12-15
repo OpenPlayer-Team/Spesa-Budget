@@ -178,7 +178,7 @@ fun CouponScreen(
             null
         } else {
             items.firstOrNull { it.name.contains("olio", ignoreCase = true) }
-                ?: items.maxByOrNull { it.effectiveUnitPrice() * it.quantity }
+                ?: items.maxByOrNull { it.effectiveLineTotal() }
         }
     }
 
@@ -525,7 +525,7 @@ private fun ContextualItemCouponCard(
     onSearchAiOffer: () -> Unit
 ) {
     val hasDiscount = item.discountAmount > 0.0
-    val unitOrTotal = item.effectiveUnitPrice() * item.quantity
+    val unitOrTotal = item.effectiveLineTotal()
     val message = if (hasDiscount) {
         "Ho notato che cerchi ${item.name} in lista: da ${item.storeLocation} c'è uno sconto stimato di -${formatEuro(item.discountAmount)}."
     } else {

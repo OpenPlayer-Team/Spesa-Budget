@@ -99,15 +99,26 @@ android {
 val googleServicesJson = file("google-services.json")
 val rootGoogleServicesJson = rootProject.file("google-services.json")
 val debugKeystoreFile = rootProject.file("debug.keystore")
+// Captured at configuration time as plain, config-cache-serializable values
+// (File / ProviderFactory / Logger). Referencing project members (file(),
+// providers, logger) directly inside doLast breaks the configuration cache.
+val scriptProviders = providers
+val scriptLogger = logger
 
 val syncGoogleServicesJson = tasks.register("syncGoogleServicesJson") {
   description = "Put google-services.json in app/ (copy from project root or GOOGLE_SERVICES_JSON if needed)."
+  // Shadow script-level properties with locals so the action captures only
+  // serializable values, not the build script object (config cache requirement).
+  val googleServicesJson = googleServicesJson
+  val rootGoogleServicesJson = rootGoogleServicesJson
+  val providers = scriptProviders
+  val logger = scriptLogger
   outputs.file(googleServicesJson)
   onlyIf("app/google-services.json already present") { !googleServicesJson.exists() }
   doLast {
-    val fromEnv = System.getenv("GOOGLE_SERVICES_JSON")?.trim()
+    val fromEnv = providers.environmentVariable("GOOGLE_SERVICES_JSON").orNull?.trim()
     when {
-      fromEnv != null && file(fromEnv).exists() -> file(fromEnv).copyTo(googleServicesJson)
+      fromEnv != null && File(fromEnv).exists() -> File(fromEnv).copyTo(googleServicesJson)
       fromEnv?.startsWith("{") == true -> googleServicesJson.writeText(fromEnv)
       rootGoogleServicesJson.exists() -> rootGoogleServicesJson.copyTo(googleServicesJson)
       else -> throw GradleException(
@@ -123,13 +134,17 @@ val syncGoogleServicesJson = tasks.register("syncGoogleServicesJson") {
 
 val ensureDebugKeystore = tasks.register("ensureDebugKeystore") {
   description = "Create the local debug.keystore if it is missing (never commit it)."
+  // Shadow script-level properties with locals (config cache requirement).
+  val debugKeystoreFile = debugKeystoreFile
+  val providers = scriptProviders
+  val logger = scriptLogger
   // Runs at execution time (not a declared output), so Gradle does not skip it
   // on a fresh clone and does not cache the result across clones.
   outputs.cacheIf { false }
   onlyIf("debug.keystore already present") { !debugKeystoreFile.exists() }
   doLast {
     val isWindows = System.getProperty("os.name").lowercase().contains("windows")
-    val keytoolFile = file("${System.getProperty("java.home")}/bin/keytool${if (isWindows) ".exe" else ""}")
+    val keytoolFile = File("${System.getProperty("java.home")}/bin/keytool${if (isWindows) ".exe" else ""}")
     val keytool = if (keytoolFile.exists()) keytoolFile.absolutePath else "keytool"
     val result = providers.exec {
       commandLine(

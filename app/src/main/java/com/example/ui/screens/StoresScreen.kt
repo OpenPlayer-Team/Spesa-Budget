@@ -199,7 +199,7 @@ fun StoresScreen(
         topBar = {
             AppHeader(
                 title = stringResource(R.string.stores_title),
-                subtitle = "${selectedChains.size} catene e discount attivi",
+                subtitle = "${selectedChains.size} catene e discount",
                 icon = Icons.Default.Explore,
                 accent = MaterialTheme.colorScheme.primary,
                 trailingContent = {
@@ -894,12 +894,12 @@ private fun StoreSummaryCard(
                     if (isBest) {
                         Surface(
                             shape = GroceryColors.PillCorner,
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            color = MaterialTheme.colorScheme.primary
                         ) {
                             Text(
                                 text = "Migliore",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }

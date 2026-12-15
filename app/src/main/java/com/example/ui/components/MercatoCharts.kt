@@ -222,12 +222,12 @@ fun ProviderBarsChart(
                         if (isBest) {
                             Surface(
                                 shape = GroceryColors.PillCorner,
-                                color = MaterialTheme.colorScheme.primaryContainer
+                                color = MaterialTheme.colorScheme.primary
                             ) {
                                 Text(
                                     text = "Migliore",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }

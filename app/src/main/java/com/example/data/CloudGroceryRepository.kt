@@ -608,7 +608,7 @@ class CloudGroceryRepository(
             val summaryLines = checkedItems.take(100).map { item ->
                 val qty = if (item.quantity % 1.0 == 0.0) item.quantity.toInt().toString() else String.format(Locale.ITALY, "%.1f", item.quantity)
                 val unitPrice = if (item.price > 0.0) item.price else item.estimatedPrice
-                val lineTotal = unitPrice * item.quantity
+                val lineTotal = unitPrice * item.quantity * UnitCatalog.quantityFactor(item.unit)
                 "$qty ${item.unit} ${item.name} • €${String.format(Locale.ITALY, "%.2f", lineTotal)}".take(120)
             }
 

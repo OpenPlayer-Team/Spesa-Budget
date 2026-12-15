@@ -52,4 +52,12 @@ object UnitCatalog {
         val trimmed = raw?.trim().orEmpty()
         return ALL.find { it.equals(trimmed, ignoreCase = true) } ?: "pz"
     }
+
+    /**
+     * Prices are estimated per base unit (piece, kg or L). Quantities expressed
+     * in g or ml must be scaled to kg/L before being multiplied by a unit price,
+     * otherwise a "100 g" item would count as 100 units (e.g. €3 x 100 = €300).
+     */
+    fun quantityFactor(unit: String): Double =
+        if (unit.equals("g", ignoreCase = true) || unit.equals("ml", ignoreCase = true)) 0.001 else 1.0
 }

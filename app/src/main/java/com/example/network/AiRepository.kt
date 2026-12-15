@@ -390,7 +390,7 @@ object AiRepository {
             Compiti:
             1. Classifica il prodotto nella categoria italiana più precisa tra: ${CategoryCatalog.promptList()}.
             2. Scegli l'unità di misura standard più adatta tra: ${UnitCatalog.ALL.joinToString(", ")}.
-            3. Stima un prezzo unitario realistico in Euro per OGNI catena indicata sopra.
+            3. Stima un prezzo unitario realistico in Euro per OGNI catena indicata sopra. Il prezzo è riferito all'unità scelta al punto 2: per "pz" o "conf" è il prezzo del singolo pezzo/confezione, per "kg" e "g" è il prezzo al chilogrammo, per "L" e "ml" è il prezzo al litro (es. pane 100 g a €3/kg => price 3.0).
             4. Indica la catena più conveniente in "best_store".
             5. Stima lo sconto eventuale ("discount_amount" in Euro, esattamente 0.0 se nessun'offerta). Se "discount_amount" è 0.0, imposta "discount_details" come stringa vuota ""; altrimenti spiega brevemente lo sconto in italiano (es. "Promo 3x2 / carta fedeltà -€0,60").
         """.trimIndent()
@@ -587,8 +587,8 @@ object AiRepository {
             - "title": nome prodotto breve (es. "Olio EVO Monini 1L")
             - "chain": una delle insegne indicate
             - "category": categoria italiana
-            - "promo_price": prezzo promo realistico in Euro
-            - "regular_price": prezzo pieno stimato in Euro (> promo_price)
+            - "promo_price": prezzo promo realistico in Euro al pezzo o al kg/litro
+            - "regular_price": prezzo pieno stimato in Euro (> promo_price), stessa base (pezzo o kg/litro)
             - "coupon_code": breve codice promo alfanumerico (es. "FIDATY20", "LIDLPLUS", "BENNET15")
             - "badge_text": etichetta breve sconto (es. "-30%", "SottoCosto", "3x2")
         """.trimIndent()

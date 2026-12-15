@@ -74,6 +74,21 @@ data class GroceryItem(
         return parsedStorePrices().values.filter { it > 0.0 }.minOrNull() ?: 0.0
     }
 
+    @Ignore
+    fun quantityFactor(): Double = UnitCatalog.quantityFactor(unit)
+
+    /** Line total = unit price x quantity, scaled to kg/L for g/ml quantities. */
+    @Ignore
+    fun effectiveLineTotal(): Double = effectiveUnitPrice() * quantity * quantityFactor()
+
+    /** Line price for a chain, scaled like [effectiveLineTotal]. */
+    @Ignore
+    fun linePriceForChain(chain: String): Double = priceForChain(chain) * quantity * quantityFactor()
+
+    /** Line discount, scaled like [effectiveLineTotal]. */
+    @Ignore
+    fun discountLineTotal(): Double = discountAmount * quantity * quantityFactor()
+
     companion object {
         fun encodeStorePrices(prices: Map<String, Double>): String {
             val obj = JSONObject()

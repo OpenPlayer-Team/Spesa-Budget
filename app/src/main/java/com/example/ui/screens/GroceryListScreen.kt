@@ -192,9 +192,9 @@ fun GroceryListScreen(
         }
     }
 
-    val estimatedTotal = items.sumOf { it.effectiveUnitPrice() * it.quantity }
+    val estimatedTotal = items.sumOf { it.effectiveLineTotal() }
     val checkedItems = items.filter { it.isChecked }
-    val checkedTotal = checkedItems.sumOf { it.effectiveUnitPrice() * it.quantity }
+    val checkedTotal = checkedItems.sumOf { it.effectiveLineTotal() }
     val confirmedCount = items.count { it.price > 0.0 }
 
     val groupedByAisle = remember(items, groupByAisle) {
@@ -274,7 +274,7 @@ fun GroceryListScreen(
                 subtitle = if ((activeList?.memberUids?.size ?: 1) > 1) {
                     "Lista condivisa • ${activeList?.memberUids?.size} persone"
                 } else {
-                    "La tua spesa intelligente"
+                    "La tua spesa"
                 },
                 icon = Icons.Default.ShoppingBasket,
                 accent = MaterialTheme.colorScheme.primary,
@@ -610,7 +610,7 @@ private fun ItemsListContent(
                 ) {
                     SectionHeader(
                         eyebrow = if (groupByAisle) "Organizzata per corsia" else "Ordine alfabetico",
-                        title = "${items.size} prodotti",
+                        title = if (items.size == 1) "1 prodotto" else "${items.size} prodotti",
                         modifier = Modifier.weight(1f)
                     )
                     Surface(
@@ -873,7 +873,7 @@ private fun BudgetSummaryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (confirmedCount > 0) "SPESA RIMANENTE ($confirmedCount confermati)" else "SPESA STIMATA (MIGLIOR PREZZO)",
+                    text = if (confirmedCount > 0) "SPESA RIMANENTE ($confirmedCount)" else "SPESA STIMATA",
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
                     color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
                     modifier = Modifier.weight(1f),
@@ -1092,13 +1092,13 @@ private fun GroceryItemCard(
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = if (effectivePrice > 0.0) formatEuro(effectivePrice * item.quantity) else "—",
+                    text = if (effectivePrice > 0.0) formatEuro(effectivePrice * item.quantity * item.quantityFactor()) else "—",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
                     color = if (item.price > 0.0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
                 if (item.discountAmount > 0.0) {
                     Text(
-                        text = "-${formatEuro(item.discountAmount * item.quantity)}",
+                        text = "-${formatEuro(item.discountLineTotal())}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.tertiary
                     )
