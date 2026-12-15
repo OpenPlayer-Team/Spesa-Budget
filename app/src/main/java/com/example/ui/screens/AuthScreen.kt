@@ -6,6 +6,8 @@ import android.content.ContextWrapper
 import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -100,6 +103,7 @@ internal fun mapAuthError(e: Exception): String {
         code == "ERROR_TOO_MANY_REQUESTS" || code == "ERROR_QUOTA_EXCEEDED" ->
             "Troppi tentativi (quota SMS): riprova più tardi."
         code == "ERROR_SESSION_EXPIRED" -> "Codice scaduto: richiedine uno nuovo."
+        code == "ERROR_OPERATION_NOT_ALLOWED" -> "Metodo di accesso non abilitato su Firebase."
         code == "ERROR_NETWORK_REQUEST_FAILED" -> "Rete non disponibile."
         else -> e.localizedMessage ?: "Autenticazione non riuscita."
     }
@@ -267,13 +271,18 @@ fun AuthScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-            contentAlignment = Alignment.Center
+                .imePadding()
         ) {
+            // Scrollable so the whole login fits on any screen: content stays
+            // vertically centered when it fits, scrolls when it doesn't, and the
+            // keyboard never covers the input fields.
             Column(
-                modifier = Modifier.widthIn(max = 480.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)
             ) {
                 Box(
                     modifier = Modifier
@@ -448,6 +457,34 @@ fun AuthScreen(
                             ) { Text("Crea account") }
                         }
                     }
+
+                Button(
+                    onClick = {
+                        errorMessage = null
+                        isLoading = true
+                        scope.launch {
+                            try {
+                                Firebase.auth.signInAnonymously().await()
+                                isLoading = false
+                                onAuthSuccess()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                isLoading = false
+                                errorMessage = mapAuthError(e)
+                            }
+                        }
+                    },
+                    enabled = !isLoading && !isCheckingAuto,
+                    shape = GroceryColors.ButtonCorner,
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(),
+                    modifier = Modifier.fillMaxWidth().height(44.dp).testTag("guest_sign_in_button")
+                ) {
+                    Text(
+                        text = "Continua come ospite (senza account)",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
     }
