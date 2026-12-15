@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Mail
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material3.Button
@@ -32,6 +34,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +50,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,7 +67,11 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import android.util.Patterns
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseException
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -73,6 +83,26 @@ private tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/** Maps Firebase Auth error codes to short, user-facing Italian messages. */
+internal fun mapAuthError(e: Exception): String {
+    val code = (e as? FirebaseAuthException)?.errorCode
+    return when {
+        e is FirebaseAuthUserCollisionException || code == "ERROR_EMAIL_ALREADY_IN_USE" ->
+            "Email già registrata: usa 'Accedi'."
+        code == "ERROR_WEAK_PASSWORD" -> "Password troppo debole: almeno 6 caratteri."
+        code == "ERROR_WRONG_PASSWORD" || code == "ERROR_INVALID_CREDENTIAL" -> "Email o password errate."
+        code == "ERROR_USER_NOT_FOUND" -> "Nessun account con questa email: creane uno."
+        code == "ERROR_INVALID_EMAIL" -> "Indirizzo email non valido."
+        code == "ERROR_INVALID_VERIFICATION_CODE" -> "Codice SMS non corretto."
+        code == "ERROR_INVALID_PHONE_NUMBER" -> "Numero non valido: includi il prefisso (es. +39)."
+        code == "ERROR_TOO_MANY_REQUESTS" || code == "ERROR_QUOTA_EXCEEDED" ->
+            "Troppi tentativi (quota SMS): riprova più tardi."
+        code == "ERROR_SESSION_EXPIRED" -> "Codice scaduto: richiedine uno nuovo."
+        code == "ERROR_NETWORK_REQUEST_FAILED" -> "Rete non disponibile."
+        else -> e.localizedMessage ?: "Autenticazione non riuscita."
+    }
 }
 
 fun attemptAutoSignIn(
@@ -178,6 +208,40 @@ fun AuthScreen(
     var isCheckingAuto by remember { mutableStateOf(true) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
+    fun emailAuth(createNew: Boolean) {
+        val trimmedEmail = email.trim()
+        if (!Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
+            errorMessage = "Indirizzo email non valido."
+            return
+        }
+        if (password.length < 6) {
+            errorMessage = "Password troppo corta: almeno 6 caratteri."
+            return
+        }
+        errorMessage = null
+        isLoading = true
+        scope.launch {
+            try {
+                val auth = Firebase.auth
+                if (createNew) {
+                    auth.createUserWithEmailAndPassword(trimmedEmail, password).await()
+                } else {
+                    auth.signInWithEmailAndPassword(trimmedEmail, password).await()
+                }
+                isLoading = false
+                onAuthSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                isLoading = false
+                errorMessage = mapAuthError(e)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -322,6 +386,68 @@ fun AuthScreen(
                         )
                     }
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = GroceryColors.PillCorner
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp)) {}
+                    }
+                    Text(
+                        text = "OPPURE CON EMAIL",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = GroceryColors.PillCorner
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp)) {}
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = { email = it },
+                            label = { Text("Email") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            shape = GroceryColors.ButtonCorner,
+                            modifier = Modifier.fillMaxWidth().testTag("email_input")
+                        )
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text("Password") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            shape = GroceryColors.ButtonCorner,
+                            modifier = Modifier.fillMaxWidth().testTag("password_input")
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { emailAuth(createNew = false) },
+                                enabled = !isLoading && !isCheckingAuto,
+                                shape = GroceryColors.ButtonCorner,
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("email_sign_in_button")
+                            ) { Text("Accedi") }
+                            Button(
+                                onClick = { emailAuth(createNew = true) },
+                                enabled = !isLoading && !isCheckingAuto,
+                                shape = GroceryColors.ButtonCorner,
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("email_sign_up_button")
+                            ) { Text("Crea account") }
+                        }
+                    }
             }
         }
     }
