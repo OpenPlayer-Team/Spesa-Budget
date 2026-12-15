@@ -79,6 +79,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -366,7 +367,7 @@ fun ChatScreen(
                                 )
                             },
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
+                                .size(44.dp)
                                 .testTag("chat_add_photo_button")
                         ) {
                             Icon(
@@ -389,7 +390,7 @@ fun ChatScreen(
                                 )
                             },
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
+                                .size(44.dp)
                                 .testTag("chat_voice_button")
                         ) {
                             Icon(
@@ -407,9 +408,11 @@ fun ChatScreen(
                         ) {
                             if (inputText.isEmpty()) {
                                 Text(
-                                    text = "Chiedi o detta qualcosa...",
+                                    text = "Chiedi qualcosa...",
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             BasicTextField(
@@ -444,7 +447,7 @@ fun ChatScreen(
                                     if (canSend) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
-                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                        MaterialTheme.colorScheme.primaryContainer
                                     }
                                 )
                                 .testTag("chat_send_button")
@@ -455,7 +458,7 @@ fun ChatScreen(
                                 tint = if (canSend) {
                                     MaterialTheme.colorScheme.onPrimary
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MaterialTheme.colorScheme.onPrimaryContainer
                                 },
                                 modifier = Modifier.size(18.dp)
                             )
