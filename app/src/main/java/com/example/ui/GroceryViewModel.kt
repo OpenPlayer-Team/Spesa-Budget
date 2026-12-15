@@ -16,6 +16,7 @@ import com.example.data.CloudGroceryRepository
 import com.example.data.Coupon
 import com.example.data.GroceryItem
 import com.example.data.GroceryRepository
+import com.example.data.ItemMerger
 import com.example.data.SettingsRepository
 import com.example.data.SharedGroceryList
 import com.example.data.UnitCatalog
@@ -241,26 +242,19 @@ class GroceryViewModel(
 
     private fun mergeDuplicateCloudItems(listId: String, list: List<CloudGroceryItem>) {
         if (listId.isBlank() || list.size < 2) return
-        val groups = list
-            .groupBy { "${it.name.trim().lowercase(Locale.ROOT)}|${it.unit.lowercase(Locale.ROOT)}|${it.barcode}" }
-            .filterValues { it.size > 1 }
-            .filterKeys { attemptedMerges.add("$listId:$it") } // skip groups already merged this session
+        val groups = ItemMerger.findDuplicateGroups(list)
+            .filter { attemptedMerges.add("$listId:${ItemMerger.groupKey(it.keeper)}") } // skip groups already merged this session
         if (groups.isEmpty()) return
         viewModelScope.launch {
-            groups.values.forEach { group ->
-                val keeper = group.maxWithOrNull(
-                    compareBy(
-                        { it.price > 0.0 },
-                        { it.estimatedPrice > 0.0 },
-                        { it.storePrices.isNotEmpty() },
-                        { it.createdAt?.seconds ?: 0L }
+            groups.forEach { group ->
+                if (group.totalQuantity > group.keeper.quantity + 0.001) {
+                    cloudRepo.upsertItem(
+                        listId,
+                        group.keeper.memberUids,
+                        group.keeper.copy(quantity = group.totalQuantity)
                     )
-                ) ?: return@forEach
-                val totalQty = group.sumOf { it.quantity }.coerceIn(0.01, 1000.0)
-                if (totalQty > keeper.quantity + 0.001) {
-                    cloudRepo.upsertItem(listId, keeper.memberUids, keeper.copy(quantity = totalQty))
                 }
-                group.filter { it.id != keeper.id }.forEach { duplicate ->
+                group.duplicates.forEach { duplicate ->
                     cloudRepo.deleteItem(listId, duplicate.id)
                 }
             }
