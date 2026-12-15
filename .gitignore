@@ -26,3 +26,9 @@ debug.keystore
 # locally built test APKs (built with the App Check debug token, never commit)
 /out/
 *.apk
+
+# agent skills + credentials (never commit)
+.agents/
+.claude/
+skills-lock.json
+my-upload-key-credentials.txt
